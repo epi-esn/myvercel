@@ -195,6 +195,9 @@ l'onglet **Actions** du dépôt et le menu **Deployment Logs** (à gauche) de l'
 
 `scripts/demo.sh reset` remet le dépôt local sur `main`.
 
+**Variante visuelle de l'étape 2** : `scripts/push-color.sh` pousse sur `main` avec la couleur suivante d'une palette
+(ou `scripts/push-color.sh "#dc2626" "Mon texte"`), puis chronomètre en direct l'arrivée du commit sur chaque site.
+
 ## Ce que la comparaison fait ressortir
 
 | Critère | Piloté par GitHub | Piloté par Coolify |
