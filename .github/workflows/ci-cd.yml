@@ -106,7 +106,7 @@ jobs:
 
       - name: Déclencher le déploiement
         run: |
-          code=$(curl -sS -o /tmp/coolify-resp.json -w '%{http_code}' \
+          code=$(curl -sS -o /tmp/coolify-resp.json -w '%{http_code}' -X POST \
             "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false" \
             -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Accept: application/json")
           echo "HTTP $code"; cat /tmp/coolify-resp.json; echo
