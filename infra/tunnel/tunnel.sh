@@ -22,13 +22,19 @@ case "${1:-start}" in
   start)
     docker rm -f "$NAME" >/dev/null 2>&1 || true
     docker run -d --name "$NAME" --network host \
-      cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://127.0.0.1:8000 >/dev/null
-    for _ in $(seq 1 30); do
+      cloudflare/cloudflared:latest tunnel --no-autoupdate --protocol "${TUNNEL_PROTOCOL:-http2}" \
+      --url http://127.0.0.1:8000 >/dev/null
+    # http2 (TCP 443) passe les pare-feux d'entreprise, contrairement à QUIC (UDP 7844).
+    # L'URL apparaît avant que le tunnel soit connecté : on attend "Registered tunnel connection".
+    for _ in $(seq 1 45); do
       url=$(get_url || true)
-      [[ -n "$url" ]] && break
+      [[ -n "$url" ]] && docker logs "$NAME" 2>&1 | grep -q 'Registered tunnel connection' && break
       sleep 1
     done
     [[ -n "${url:-}" ]] || { echo "❌ Pas d'URL obtenue : docker logs $NAME"; exit 1; }
+    docker logs "$NAME" 2>&1 | grep -q 'Registered tunnel connection' || {
+      echo "❌ URL obtenue ($url) mais tunnel non connecté. Dernières lignes :"
+      docker logs "$NAME" 2>&1 | tail -15; exit 1; }
     echo "✅ Tunnel actif"
     echo "   URL publique de Coolify : $url"
     echo "   Webhook GitHub App      : $url/webhooks/source/github/events"
