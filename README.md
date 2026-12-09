@@ -21,8 +21,8 @@ La page se recharge d'elle-même quand une nouvelle version est en ligne.
    git push / PR ───▶ │  dépôt  ──▶ Actions (tests, build) ──▶ GHCR
                       │    │                 │ job deploy      │
                       └────┼─────────────────┼─────────────────┘
-          webhook (tunnel  │                 │ runner auto-hébergé
-          Cloudflare)      ▼                 ▼ (API Coolify)
+          webhook (relais  │                 │ runner auto-hébergé
+          smee.io)         ▼                 ▼ (API Coolify)
    ┌─────────────── WSL « coolify » : Docker Engine + Coolify ─────────────┐
    │  App « scénario 2 » : clone + build + deploy (+ previews de PR)       │
    │  App « scénario 1 » : pull ghcr.io/…:sha-xxxxxxx + deploy             │
@@ -38,7 +38,7 @@ test/           tests (node:test) : une couleur invalide fait échouer la CI
 Dockerfile      build multi-étapes ; l'étape "test" bloque l'image si un test échoue
 .github/workflows/ci-cd.yml   scénario 1
 infra/wsl/      création de la distribution WSL et installation de Coolify
-infra/tunnel/   tunnel Cloudflare (webhooks GitHub → Coolify local)
+infra/tunnel/   relais smee.io (webhooks GitHub → Coolify local) ; tunnel.sh = variante Cloudflare
 infra/runner/   runner GitHub Actions auto-hébergé
 scripts/        share-infra.sh, github-setup.sh, demo.sh
 ```
@@ -96,18 +96,26 @@ Ensuite, sur **http://127.0.0.1:8000** (pas `localhost` : sous Windows il se ré
 3. **Settings** : activez l'**API**. Puis **Keys & Tokens › API tokens** : créez un jeton avec les droits
    `read`, `write` et `deploy`, et notez-le.
 
-### 3. Tunnel et GitHub App (pour le scénario 2)
+### 3. Relais de webhooks et GitHub App (pour le scénario 2)
+
+GitHub doit pouvoir notifier le Coolify local. Le relais **smee.io** (gratuit, sans compte) s'en charge :
+GitHub poste sur `https://smee.io/<canal>`, et un client lancé dans « coolify » récupère les événements
+en HTTPS sortant (port 443) puis les transmet à Coolify. Rien n'est exposé, et ça passe les pare-feux
+d'entreprise (contrairement à `cloudflared`, qui a besoin du port 7844).
 
 ```bash
-sudo bash /mnt/wsl/myvercel-poc/infra/tunnel/tunnel.sh start   # dans « coolify »
-# → URL publique de Coolify : https://xxxx.trycloudflare.com
+sudo bash /mnt/wsl/myvercel-poc/infra/tunnel/smee.sh start   # dans « coolify »
+# → Webhook URL (GitHub App) : https://smee.io/xxxxxxxx   (fixe, conservée entre deux démarrages)
 ```
 
-1. Dans Coolify, **Settings › Instance's Domain** : saisissez l'URL `https://xxxx.trycloudflare.com`, puis enregistrez.
-2. Dans **Sources › + Add › GitHub App** :
-   - *Webhook Endpoint* : choisissez l'URL `trycloudflare` ;
+1. Dans Coolify, **Integrations** (ou **Sources** selon la version) **› + Add › GitHub App** :
+   - *Webhook Endpoint* : laissez la valeur proposée (`http://127.0.0.1:8000` ou l'IP du serveur) ;
    - cochez *Preview deployments* ;
    - **Register now**, puis installez l'App sur votre dépôt uniquement.
+2. Sur GitHub, **Settings › Developer settings › GitHub Apps › (votre app)** : remplacez *Webhook URL*
+   par l'URL smee, puis **Save changes**.
+3. Vérification : `sudo bash /mnt/wsl/myvercel-poc/infra/tunnel/smee.sh logs` affiche chaque webhook
+   relayé, avec le code de réponse de Coolify. La page `https://smee.io/<canal>` les montre aussi.
 
 ### 4. Application « scénario 2 » (Coolify pilote)
 
@@ -180,16 +188,18 @@ l'onglet **Actions** du dépôt et la page **Deployments** de l'application « s
 | Environnements de preview | À construire soi-même | Natifs, en un clic |
 | Artefact | Image versionnée et réutilisable (GHCR) | Image construite et stockée localement par Coolify |
 | Secrets | Secrets GitHub et jeton Coolify | Restent dans Coolify |
-| Connectivité | Sortante seulement (runner → GitHub) | Entrante : webhook (tunnel ici) |
+| Connectivité | Sortante seulement (runner → GitHub) | Entrante : webhook (relais smee.io ici) |
 | Dépendance | GitHub (minutes Actions, runners) | Instance Coolify |
 | Simplicité | Plus de pièces à assembler | Très rapide à mettre en place |
 
 ## Dépannage
 
-- **L'URL du tunnel a changé** (redémarrage de `tunnel.sh` ou de WSL) : mettez à jour l'URL du webhook dans
-  GitHub, **Settings › Developer settings › GitHub Apps › (votre app) › Webhook URL**, avec
-  `https://<nouvelle-url>/webhooks/source/github/events`. Pour une URL stable, il faut un *named tunnel*
-  Cloudflare (compte et domaine nécessaires).
+- **Coolify ne réagit pas à un push** : vérifiez que le relais tourne (`smee.sh logs` dans « coolify ») et
+  que la *Webhook URL* de la GitHub App est bien l'URL smee. Dans **GitHub App › Advanced › Recent Deliveries**,
+  on peut rejouer un webhook (*Redeliver*).
+- **Variante Cloudflare** (réseau sans filtrage du port 7844) : `tunnel.sh start` expose toute l'UI Coolify
+  via `https://xxxx.trycloudflare.com` ; webhook = `<url>/webhooks/source/github/events`. Cette URL change à
+  chaque démarrage.
 - **`*.127.0.0.1.sslip.io` ne résout pas** : certains DNS d'entreprise bloquent les réponses en 127.0.0.1.
   Ajoutez alors les noms dans `C:\Windows\System32\drivers\etc\hosts`, et dans `/etc/hosts` de « coolify » pour le runner.
 - **Le job deploy reste « Waiting for a runner »** : vérifiez avec `systemctl status 'actions.runner.*'` dans « coolify ».
