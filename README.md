@@ -74,7 +74,9 @@ powershell -ExecutionPolicy Bypass -File .\infra\wsl\01-create-distro.ps1
 ```
 
 Puis, dans **Docker Desktop › Settings › Resources › WSL integration**, **désactivez** l'intégration pour `coolify`.
-Si un conteneur Docker Desktop utilise déjà le port 80, 443 ou 8000, arrêtez-le.
+Le proxy de Coolify a besoin des ports **80, 443 et 8080**, et l'UI du port 8000. Toutes les distributions WSL
+partagent le même réseau : arrêtez tout conteneur Docker Desktop qui les publie
+(`docker ps --format '{{.Names}} {{.Ports}}' | grep -E ':(80|443|8000|8080)->'`).
 
 ### 2. Coolify
 
@@ -89,12 +91,13 @@ sudo bash /mnt/wsl/myvercel-poc/infra/wsl/02-install-coolify.sh
 Au premier passage, le script peut activer systemd et vous demander `wsl --terminate coolify`, puis une nouvelle exécution.
 
 Ensuite, sur **http://127.0.0.1:8000** (pas `localhost` : sous Windows il se résout en IPv6 `::1`, que WSL ne relaie pas) :
-1. Créez le compte administrateur. Le serveur `localhost` doit apparaître en **Validated**.
-2. **Servers › localhost** :
-   - **Wildcard Domain** = `http://127.0.0.1.sslip.io` ;
-   - onglet **Proxy** : **Start Proxy** (Traefik).
-3. **Settings** : activez l'**API**. Puis **Keys & Tokens › API tokens** : créez un jeton avec les droits
-   `read`, `write` et `deploy`, et notez-le.
+1. Créez le compte administrateur. Dans l'assistant de démarrage, choisissez **This machine** ; vous pouvez
+   créer le premier projet (renommez-le `poc-cicd`) ou passer l'étape.
+2. **Servers › localhost**, onglet **General** : **Wildcard domain** = `http://127.0.0.1.sslip.io`, puis **Save**.
+   Onglet **Proxy** : **Start Proxy**. Le statut du serveur doit passer de *Attention required* au vert ;
+   http://test.127.0.0.1.sslip.io affiche alors la page « Site not available » de Coolify.
+3. **Settings** : activez l'**API**. Puis **Keys & Tokens** (menu de gauche) **› API tokens** : créez un jeton
+   avec les droits `read`, `write` et `deploy`, et notez-le (il n'est affiché qu'une fois).
 
 ### 3. Relais de webhooks et GitHub App (pour le scénario 2)
 
@@ -111,9 +114,13 @@ sudo bash /mnt/wsl/myvercel-poc/infra/tunnel/smee.sh start   # dans « coolify �
 1. Dans Coolify, **Integrations** (ou **Sources** selon la version) **› + Add › GitHub App** :
    - *Webhook Endpoint* : laissez la valeur proposée (`http://127.0.0.1:8000` ou l'IP du serveur) ;
    - cochez *Preview deployments* ;
-   - **Register now**, puis installez l'App sur votre dépôt uniquement.
-2. Sur GitHub, **Settings › Developer settings › GitHub Apps › (votre app)** : remplacez *Webhook URL*
-   par l'URL smee, puis **Save changes**.
+   - **Register now**, puis **Create GitHub App** sur GitHub.
+   - ⚠️ GitHub vous renvoie vers Coolify sur votre **IP publique** (`http://<ip>:8000/webhooks/source/github/redirect?code=…`),
+     injoignable : dans la barre d'adresse, remplacez seulement l'IP par `127.0.0.1` et validez (le `code`
+     expire au bout d'une heure environ). Installez ensuite l'App sur votre dépôt uniquement.
+2. Sur GitHub, https://github.com/settings/apps › **Edit** (votre app), onglet **General**, section **Webhook** :
+   **Active** coché, *Webhook URL* = l'URL smee, puis **Save changes**. Ce n'est pas la page
+   *Installed GitHub Apps › Configure*, qui ne gère que l'accès aux dépôts.
 3. Vérification : `sudo bash /mnt/wsl/myvercel-poc/infra/tunnel/smee.sh logs` affiche chaque webhook
    relayé, avec le code de réponse de Coolify. La page `https://smee.io/<canal>` les montre aussi.
 
@@ -123,15 +130,17 @@ sudo bash /mnt/wsl/myvercel-poc/infra/tunnel/smee.sh start   # dans « coolify �
 
 | Champ | Valeur |
 |---|---|
-| Repository / Branch | votre dépôt / `main` |
-| Build Pack | **Dockerfile** |
-| Ports Exposes | `3000` |
-| Domains | `http://coolify.127.0.0.1.sslip.io` |
-| Environment Variables | `DEPLOYED_BY=coolify` |
-| Advanced › Preview Deployments | ✅ (modèle d'URL par défaut : `{{pr_id}}.{{domain}}`) |
-| Advanced › Include Source Commit in Build | ✅ (affiche le commit dans l'application) |
+| Écran | Champ | Valeur |
+|---|---|---|
+| Création | Repository / Branch | votre dépôt / `main` |
+| Création | Build Pack / Port | **Dockerfile** / `3000` |
+| General | Domains | `http://coolify.127.0.0.1.sslip.io` (puis **Save**) |
+| Environment Variables | `DEPLOYED_BY` | `coolify` |
+| Advanced › Build & deploy | Source commit availability | *Runtime only* (valeur par défaut, suffit) |
+| Advanced › Build & deploy | Auto deploy | *Deploy on push (webhooks)* (valeur par défaut) |
+| Preview Deployments | activer | ✅ (modèle d'URL par défaut : `{{pr_id}}.{{domain}}`) |
 
-Puis **Deploy**.
+Puis **Deploy**. Vérification : http://coolify.127.0.0.1.sslip.io/api/info renvoie `"deployedBy":"coolify"`.
 
 ### 5. Application « scénario 1 » (GitHub pilote, Coolify exécute)
 
@@ -140,10 +149,14 @@ Dans le même projet : **+ New › Docker Image**.
 | Champ | Valeur |
 |---|---|
 | Image | `ghcr.io/<utilisateur>/<depot>:latest` (en minuscules) |
-| Ports Exposes | `3000` |
-| Domains | `http://gha.127.0.0.1.sslip.io` |
+| Ports Exposes | `3000` (⚠️ Coolify propose **80** pour une Docker Image) |
+| Domains | `http://gha.127.0.0.1.sslip.io`, avec le port **3000** dans la colonne de port du domaine |
 
-Puis **Deploy**. Notez l'**UUID** de l'application, visible dans l'URL de sa page Coolify.
+Puis **Save** et **Deploy** (un domaine ou un port modifié après coup exige un **Redeploy**).
+Si le port reste à 80, Coolify injecte `PORT=80` : l'application écoute sur 80 et Traefik ne la trouve pas (503).
+
+Notez l'**UUID** de l'application : fin de l'URL de sa page (`…/application/<uuid>`), ou suffixe du nom de
+la ressource dans la liste du projet (`docker-image-<uuid>`).
 
 Accès à l'image :
 - **dépôt public** : sur GitHub, **Packages › votre image › Package settings**, passez la visibilité en **Public** ;
@@ -152,13 +165,17 @@ Accès à l'image :
 ### 6. Runner local et secrets (WSL habituel)
 
 ```bash
-scripts/github-setup.sh vars     # COOLIFY_URL, COOLIFY_APP_UUID, APP_URL, COOLIFY_TOKEN
-scripts/github-setup.sh runner   # affiche la commande sudo à lancer dans « coolify »
-scripts/github-setup.sh protect  # optionnel : le check « Tests » devient obligatoire
+scripts/github-setup.sh vars <uuid>   # COOLIFY_URL, COOLIFY_APP_UUID, APP_URL, COOLIFY_TOKEN (terminal interactif)
+scripts/github-setup.sh runner        # affiche la commande sudo à lancer dans « coolify »
+scripts/github-setup.sh protect       # optionnel : le check « Tests » devient obligatoire
 ```
 
 Vérification : **Settings › Actions › Runners** doit afficher `coolify-local-wsl` en *Idle*.
-Relancez ensuite le workflow : `gh workflow run ci-cd.yml`.
+Relancez ensuite le workflow : `gh workflow run ci-cd.yml`. Un job `deploy` mis en file **avant**
+l'enregistrement des variables échoue (variables vides) : il suffit de relancer le workflow.
+
+Le job appelle l'API de Coolify 4.7 : `PATCH /api/v1/applications/<uuid>` (champ `docker_registry_image_tag`)
+puis `POST /api/v1/deploy?uuid=<uuid>` (l'ancien `GET` renvoie 405).
 
 ---
 
