@@ -3,6 +3,6 @@
 //     - color   : couleur du bandeau, au format hexadécimal #RRGGBB
 //                 (une valeur invalide, ex. 'rouge', fait échouer les tests)
 export const config = {
-  message: 'Bonjour depuis le POC CI/CD 👋',
-  color: '#2563eb',
+  message: "Mise en prod directe",
+  color: "#16a34a",
 };
