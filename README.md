@@ -182,7 +182,7 @@ puis `POST /api/v1/deploy?uuid=<uuid>` (l'ancien `GET` renvoie 405).
 ## Déroulé de la démo (~15 min)
 
 Ouvrez côte à côte : http://gha.127.0.0.1.sslip.io, http://coolify.127.0.0.1.sslip.io,
-l'onglet **Actions** du dépôt et la page **Deployments** de l'application « scénario 2 » dans Coolify.
+l'onglet **Actions** du dépôt et le menu **Deployment Logs** (à gauche) de l'application « scénario 2 » dans Coolify.
 
 | # | Action | Ce qu'on montre |
 |---|---|---|

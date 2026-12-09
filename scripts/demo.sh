@@ -34,7 +34,7 @@ case "${1:-}" in
     git push -q
     echo "✅ Poussé sur main. À observer :"
     echo "   - GitHub : onglet Actions (scénario 1)"
-    echo "   - Coolify : Deployments de l'application « scénario 2 »"
+    echo "   - Coolify : menu « Deployment Logs » de l'application « scénario 2 »"
     ;;
   pr)
     new_branch pr
