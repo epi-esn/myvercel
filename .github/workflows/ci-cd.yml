@@ -96,17 +96,21 @@ jobs:
     steps:
       - name: Pointer l'application Coolify sur l'image ${{ needs.build.outputs.tag }}
         run: |
-          curl -fsS -X PATCH "$COOLIFY_URL/api/v1/applications/$COOLIFY_APP_UUID" \
+          code=$(curl -sS -o /tmp/coolify-resp.json -w '%{http_code}' -X PATCH \
+            "$COOLIFY_URL/api/v1/applications/$COOLIFY_APP_UUID" \
             -H "Authorization: Bearer $COOLIFY_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d "{\"docker_registry_image_tag\": \"$TAG\"}"
-          echo
+            -H "Accept: application/json" -H "Content-Type: application/json" \
+            -d "{\"docker_registry_image_tag\": \"$TAG\"}")
+          echo "HTTP $code"; cat /tmp/coolify-resp.json; echo
+          [[ "$code" =~ ^2 ]]
 
       - name: Déclencher le déploiement
         run: |
-          curl -fsS "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false" \
-            -H "Authorization: Bearer $COOLIFY_TOKEN"
-          echo
+          code=$(curl -sS -o /tmp/coolify-resp.json -w '%{http_code}' \
+            "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Accept: application/json")
+          echo "HTTP $code"; cat /tmp/coolify-resp.json; echo
+          [[ "$code" =~ ^2 ]]
 
       - name: Vérifier la version en ligne (smoke test)
         run: |
