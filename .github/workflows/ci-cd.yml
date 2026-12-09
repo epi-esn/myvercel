@@ -1,0 +1,122 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Scénario 1 : la CI/CD est pilotée par GitHub Actions.
+#   PR         → tests + build de l'image (sans publication) = check bloquant
+#   push main  → tests + build + publication sur GHCR
+#                → déploiement : le runner auto-hébergé (sur le poste local)
+#                  demande à Coolify de déployer l'image sha-<commit>, puis
+#                  vérifie que c'est bien cette version qui répond.
+# Coolify n'est ici qu'un exécutant : il ne connaît ni le dépôt ni les tests.
+# ─────────────────────────────────────────────────────────────────────────────
+name: CI/CD (scénario 1 · GitHub Actions)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+
+  build:
+    name: Build image
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.vars.outputs.tag }}
+      image: ${{ steps.vars.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Variables
+        id: vars
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Connexion à GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (et push hors PR)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}
+            ${{ steps.vars.outputs.image }}:latest
+          build-args: |
+            GIT_SHA=${{ github.event.pull_request.head.sha || github.sha }}
+            GIT_BRANCH=${{ github.head_ref || github.ref_name }}
+            PR_NUMBER=${{ github.event.pull_request.number }}
+            DEPLOYED_BY=github-actions
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Déploiement via Coolify (runner local)
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Runner auto-hébergé installé dans la distribution WSL "coolify"
+    runs-on: [self-hosted, coolify-local]
+    environment:
+      name: local
+      url: ${{ vars.APP_URL }}
+    env:
+      COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+      COOLIFY_APP_UUID: ${{ vars.COOLIFY_APP_UUID }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      APP_URL: ${{ vars.APP_URL }}
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - name: Pointer l'application Coolify sur l'image ${{ needs.build.outputs.tag }}
+        run: |
+          curl -fsS -X PATCH "$COOLIFY_URL/api/v1/applications/$COOLIFY_APP_UUID" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"docker_registry_image_tag\": \"$TAG\"}"
+          echo
+
+      - name: Déclencher le déploiement
+        run: |
+          curl -fsS "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN"
+          echo
+
+      - name: Vérifier la version en ligne (smoke test)
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS "$APP_URL/api/info" 2>/dev/null | grep -q "\"commit\":\"$GITHUB_SHA\""; then
+              echo "✅ $APP_URL sert bien le commit $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "❌ La version $GITHUB_SHA n'est pas en ligne après 3 minutes"
+          curl -sS "$APP_URL/api/info" || true
+          exit 1

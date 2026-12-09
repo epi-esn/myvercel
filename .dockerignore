@@ -1,0 +1,7 @@
+.git
+.github
+node_modules
+infra
+scripts
+*.md
+build-date.txt

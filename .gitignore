@@ -1,0 +1,4 @@
+node_modules/
+build-date.txt
+.env
+infra/runner/actions-runner/
