@@ -3,6 +3,6 @@
 //     - color   : couleur du bandeau, au format hexadécimal #RRGGBB
 //                 (une valeur invalide, ex. 'rouge', fait échouer les tests)
 export const config = {
-  message: "Déployé à 17:10:32",
-  color: "#0891b2",
+  message: "Déployé à 17:43:33",
+  color: "#db2777",
 };
