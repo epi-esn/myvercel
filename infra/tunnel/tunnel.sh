@@ -22,7 +22,7 @@ case "${1:-start}" in
   start)
     docker rm -f "$NAME" >/dev/null 2>&1 || true
     docker run -d --name "$NAME" --network host \
-      cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://localhost:8000 >/dev/null
+      cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://127.0.0.1:8000 >/dev/null
     for _ in $(seq 1 30); do
       url=$(get_url || true)
       [[ -n "$url" ]] && break

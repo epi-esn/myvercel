@@ -43,7 +43,7 @@ infra/runner/   runner GitHub Actions auto-hébergé
 scripts/        share-infra.sh, github-setup.sh, demo.sh
 ```
 
-Tester l'application seule : `npm test && npm start` → http://localhost:3000
+Tester l'application seule : `npm test && npm start` → http://127.0.0.1:3000
 
 ---
 
@@ -88,7 +88,7 @@ sudo bash /mnt/wsl/myvercel-poc/infra/wsl/02-install-coolify.sh
 
 Au premier passage, le script peut activer systemd et vous demander `wsl --terminate coolify`, puis une nouvelle exécution.
 
-Ensuite, sur **http://localhost:8000** :
+Ensuite, sur **http://127.0.0.1:8000** (pas `localhost` : sous Windows il se résout en IPv6 `::1`, que WSL ne relaie pas) :
 1. Créez le compte administrateur. Le serveur `localhost` doit apparaître en **Validated**.
 2. **Servers › localhost** :
    - **Wildcard Domain** = `http://127.0.0.1.sslip.io` ;

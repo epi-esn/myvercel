@@ -12,11 +12,11 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 
 case "${1:-}" in
   vars)
-    read -rp "URL de l'API Coolify vue du runner  [http://localhost:8000] : " url
+    read -rp "URL de l'API Coolify vue du runner  [http://127.0.0.1:8000] : " url
     read -rp "UUID de l'application Coolify « scénario 1 » (Docker Image) : " uuid
     read -rp "URL publique de cette application [http://gha.127.0.0.1.sslip.io] : " app
     read -rsp "Jeton d'API Coolify (non affiché) : " token; echo
-    gh variable set COOLIFY_URL      -R "$REPO" -b "${url:-http://localhost:8000}"
+    gh variable set COOLIFY_URL      -R "$REPO" -b "${url:-http://127.0.0.1:8000}"
     gh variable set COOLIFY_APP_UUID -R "$REPO" -b "$uuid"
     gh variable set APP_URL          -R "$REPO" -b "${app:-http://gha.127.0.0.1.sslip.io}"
     gh secret   set COOLIFY_TOKEN    -R "$REPO" -b "$token"

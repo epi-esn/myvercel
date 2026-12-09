@@ -52,5 +52,5 @@ default_user=$(getent passwd 1000 | cut -d: -f1 || true)
 [[ -n "$default_user" ]] && usermod -aG docker "$default_user"
 
 echo ""
-echo "✅ Coolify est installé : ouvrez http://localhost:8000 (depuis Windows)"
+echo "✅ Coolify est installé : ouvrez http://127.0.0.1:8000 (depuis Windows)"
 echo "   et créez le compte administrateur."
